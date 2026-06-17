@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>SIGAED TOPO — Análisis Topográfico · Protección Civil Santa Cruz</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117; --surf:#161b22; --surf2:#21262d; --surf3:#2d333b;
+  --brd:#30363d; --brd2:#444c56; --brd3:#565e68;
+  --tx:#e6edf3; --muted:#8b949e; --faint:#484f58;
+  --acc:#F59E0B; --acc2:#D97706; --acc-dim:rgba(245,158,11,0.12);
+  --acc-brd:rgba(245,158,11,0.35);
+  --ok:#3fb950; --ok-dim:rgba(63,185,80,0.12);
+  --warn:#d29922; --warn-dim:rgba(210,153,34,0.12);
+  --err:#f85149; --err-dim:rgba(248,81,73,0.12);
+  --blue:#58a6ff; --blue-dim:rgba(88,166,255,0.12);
+  --cyan:#39d0d8;
+  --font:'Barlow',sans-serif; --mono:'IBM Plex Mono',monospace;
+}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:var(--font);overflow:hidden}
+
+/* ── TOPBAR ─────────────────────────────────────────────────────── */
+#topbar{
+  height:52px;background:var(--surf);border-bottom:1px solid var(--brd);
+  display:flex;align-items:center;gap:14px;padding:0 16px;
+  flex-shrink:0;z-index:1001;position:relative;
+}
+.tb-logo{
+  width:36px;height:36px;background:var(--acc);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;
+}
+.tb-title{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.tb-sub{font-size:10px;color:var(--muted);font-weight:500;margin-top:1px}
+.tb-sep{width:1px;height:28px;background:var(--brd);flex-shrink:0}
+.tb-tag{
+  font-size:11px;color:var(--acc);background:var(--acc-dim);
+  border:1px solid var(--acc-brd);border-radius:4px;padding:2px 8px;font-weight:600;
+}
+.tb-spacer{flex:1}
+.tb-clock{font-family:var(--mono);font-size:13px;color:var(--acc);letter-spacing:1.5px}
+
+/* ── LAYOUT ─────────────────────────────────────────────────────── */
+#layout{display:flex;height:calc(100vh - 52px)}
+
+/* ── SIDEBAR ────────────────────────────────────────────────────── */
+#sidebar{
+  width:256px;flex-shrink:0;background:var(--surf);border-right:1px solid var(--brd);
+  overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;
+  scrollbar-width:thin;scrollbar-color:var(--brd2) transparent;
+}
+#sidebar::-webkit-scrollbar{width:4px}
+#sidebar::-webkit-scrollbar-thumb{background:var(--brd2);border-radius:2px}
+.sb-sec{padding:12px 12px 10px;border-bottom:1px solid var(--brd)}
+.sb-lbl{
+  font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;
+  letter-spacing:1.2px;margin-bottom:9px;
+}
+
+/* Tool buttons */
+.t-btn{
+  width:100%;padding:8px 10px;background:var(--surf2);border:1px solid var(--brd);
+  border-radius:6px;color:var(--tx);font-family:var(--font);font-size:13px;font-weight:500;
+  cursor:pointer;display:flex;align-items:flex-start;gap:9px;margin-bottom:5px;
+  transition:background .12s,border-color .12s;text-align:left;
+}
+.t-btn:hover{background:var(--surf3);border-color:var(--brd2)}
+.t-btn.active{background:var(--acc-dim);border-color:var(--acc);color:var(--acc)}
+.t-btn .ico{font-size:15px;flex-shrink:0;margin-top:1px}
+.t-btn .desc{font-size:10px;color:var(--muted);display:block;line-height:1.4;margin-top:2px}
+.t-btn.active .desc{color:rgba(245,158,11,.6)}
+
+/* Param row */
+#umbral-wrap{
+  background:var(--surf2);border:1px solid var(--acc-brd);border-radius:6px;
+  padding:8px 10px;margin-bottom:6px;display:none;
+}
+.p-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.p-lbl{font-size:11px;color:var(--muted);flex:1}
+.p-inp{
+  background:var(--surf3);border:1px solid var(--brd);border-radius:4px;
+  color:var(--tx);font-family:var(--mono);font-size:12px;
+  padding:4px 6px;width:72px;text-align:right;
+}
+.p-inp:focus{outline:none;border-color:var(--acc)}
+.p-note{font-size:10px;color:var(--acc);line-height:1.4}
+
+/* GLOF box */
+.glof-box{
+  background:var(--warn-dim);border:1px solid rgba(210,153,34,.3);
+  border-radius:6px;padding:8px 10px;font-size:11px;color:var(--warn);
+  line-height:1.5;margin-bottom:8px;
+}
+.glof-box strong{font-weight:700}
+
+/* Presets */
+.preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.pr-btn{
+  background:var(--surf2);border:1px solid var(--brd);border-radius:5px;
+  color:var(--tx);font-size:11px;font-family:var(--font);padding:5px 7px;
+  cursor:pointer;text-align:left;transition:background .12s,border-color .12s;line-height:1.3;
+}
+.pr-btn:hover{background:var(--surf3);border-color:var(--brd2)}
+
+/* Basemap buttons */
+.bm-btn{
+  width:100%;background:var(--surf2);border:1px solid var(--brd);border-radius:5px;
+  color:var(--tx);font-size:12px;font-family:var(--font);padding:6px 9px;
+  cursor:pointer;margin-bottom:4px;text-align:left;transition:background .12s,border-color .12s;
+}
+.bm-btn.on{background:var(--blue-dim);border-color:var(--blue);color:var(--blue)}
+.bm-btn:hover:not(.on){background:var(--surf3)}
+
+/* WMS toggle rows */
+.wms-row{
+  display:flex;align-items:center;gap:7px;padding:5px 0;
+  border-bottom:1px solid var(--brd);cursor:pointer;
+}
+.wms-row:last-child{border-bottom:none}
+.wms-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.wms-name{font-size:11px;color:var(--muted);flex:1}
+.wms-toggle{font-size:11px;color:var(--faint)}
+.wms-row.on .wms-name{color:var(--tx)}
+.wms-row.on .wms-toggle{color:var(--ok)}
+
+/* KMZ drop zone */
+.kmz-drop{
+  border:2px dashed var(--brd2);border-radius:7px;padding:10px;
+  text-align:center;color:var(--muted);font-size:11px;line-height:1.5;
+  cursor:pointer;transition:border-color .15s,background .15s;margin-bottom:8px;
+}
+.kmz-drop:hover,.kmz-drop.drag{border-color:var(--acc);color:var(--acc);background:var(--acc-dim)}
+.kmz-drop input{display:none}
+#kmz-list{display:flex;flex-direction:column;gap:4px}
+.kmz-item{
+  display:flex;align-items:center;gap:6px;background:var(--surf2);
+  border:1px solid var(--brd);border-radius:5px;padding:5px 7px;
+}
+.kmz-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.kmz-name{flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kmz-eye{color:var(--muted);cursor:pointer;font-size:13px;line-height:1}
+.kmz-eye:hover{color:var(--tx)}
+.kmz-del{color:var(--faint);cursor:pointer;font-size:13px;line-height:1}
+.kmz-del:hover{color:var(--err)}
+
+/* Clear / Export buttons */
+.sb-btn{
+  width:100%;padding:7px;background:transparent;border:1px solid var(--brd);
+  border-radius:5px;font-family:var(--font);font-size:12px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  color:var(--muted);transition:all .12s;margin-bottom:4px;
+}
+.sb-btn:hover{background:var(--surf3);border-color:var(--brd2);color:var(--tx)}
+.sb-btn.danger:hover{border-color:var(--err);color:var(--err);background:var(--err-dim)}
+.sb-btn.accent{color:var(--acc);border-color:var(--acc-brd);background:var(--acc-dim)}
+.sb-btn.accent:hover{background:rgba(245,158,11,.2)}
+
+/* ── MAP WRAP ───────────────────────────────────────────────────── */
+#map-wrap{flex:1;position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+
+/* Loading overlay */
+#map-spin{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(13,17,23,.92);border:1px solid var(--brd);border-radius:10px;
+  padding:16px 24px;display:none;flex-direction:column;align-items:center;gap:9px;
+  z-index:900;backdrop-filter:blur(6px);
+}
+#map-spin.show{display:flex}
+.spin-ring{
+  width:26px;height:26px;border:3px solid var(--surf3);
+  border-top-color:var(--acc);border-radius:50%;animation:spin .65s linear infinite;
+}
+.spin-txt{font-size:12px;color:var(--muted)}
+
+/* Status bar */
+#status{
+  position:absolute;bottom:0;left:0;right:0;height:26px;
+  background:rgba(13,17,23,.9);border-top:1px solid var(--brd);
+  display:flex;align-items:center;padding:0 12px;gap:16px;z-index:500;
+}
+.st-coord{font-family:var(--mono);font-size:11px;color:var(--cyan)}
+.st-mode{font-size:11px;color:var(--muted)}
+.st-spacer{flex:1}
+.api-dot{width:6px;height:6px;border-radius:50%;background:var(--ok);flex-shrink:0}
+.api-dot.spin{background:var(--warn);animation:blink .7s infinite}
+.api-dot.err{background:var(--err)}
+.api-lbl{font-size:11px;color:var(--muted)}
+
+/* ── RESULTS PANEL (bottom slide) ───────────────────────────────── */
+#res-panel{
+  position:absolute;bottom:26px;left:0;right:0;
+  background:rgba(22,27,34,.97);border-top:2px solid var(--acc);
+  transform:translateY(100%);transition:transform .25s cubic-bezier(.4,0,.2,1);
+  z-index:400;max-height:44%;display:flex;flex-direction:column;
+  backdrop-filter:blur(10px);
+}
+#res-panel.open{transform:translateY(0)}
+.rp-hdr{
+  display:flex;align-items:center;gap:10px;padding:9px 16px;
+  border-bottom:1px solid var(--brd);flex-shrink:0;
+}
+.rp-ico{font-size:18px}
+.rp-ttl{font-size:13px;font-weight:700;color:var(--acc)}
+.rp-meta{font-size:11px;color:var(--muted);flex:1}
+.rp-close{
+  color:var(--muted);cursor:pointer;font-size:14px;
+  background:none;border:none;padding:2px 6px;
+}
+.rp-close:hover{color:var(--tx)}
+.rp-body{flex:1;overflow-y:auto;padding:12px 16px;display:flex;gap:16px;min-height:0}
+.rp-stats{width:210px;flex-shrink:0}
+.rp-chart{flex:1;min-width:0;position:relative}
+
+/* Stat rows in results */
+.s-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:5px 0;border-bottom:1px solid var(--brd);
+}
+.s-row:last-child{border-bottom:none}
+.s-key{font-size:11px;color:var(--muted)}
+.s-val{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--tx)}
+.s-val.acc{color:var(--acc)}
+.s-val.ok{color:var(--ok)}
+.s-val.warn{color:var(--warn)}
+.s-val.err{color:var(--err)}
+.s-val.blue{color:var(--blue)}
+
+/* Leaflet popup */
+.cota-card{
+  background:var(--surf);border:1px solid var(--acc);border-radius:8px;
+  padding:10px 14px;min-width:150px;
+}
+.cc-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;margin-bottom:3px}
+.cc-val{font-size:26px;font-family:var(--mono);font-weight:600;color:var(--acc);line-height:1}
+.cc-unit{font-size:12px;color:var(--muted)}
+.cc-coord{font-size:10px;color:var(--faint);margin-top:5px;font-family:var(--mono)}
+.cc-note{font-size:10px;color:var(--muted);margin-top:3px}
+.leaflet-popup-content-wrapper{background:transparent;padding:0;border:none;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+.leaflet-popup-tip-container{display:none}
+.leaflet-popup-content{margin:0}
+
+/* Scrollbar global */
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--brd2);border-radius:3px}
+
+/* Animations */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Leaflet draw button overrides — match dark theme */
+.leaflet-draw-toolbar a{background-color:var(--surf2)!important;border-color:var(--brd)!important}
+</style>
+</head>
+<body>
+
+<!-- ── TOPBAR ─────────────────────────────────────────── -->
+<div id="topbar">
+  <div class="tb-logo">🏔️</div>
+  <div>
+    <div class="tb-title">SIGAED TOPO</div>
+    <div class="tb-sub">Análisis Topográfico · Protección Civil Santa Cruz</div>
+  </div>
+  <div class="tb-sep"></div>
+  <span class="tb-tag">Copernicus DEM · Open-Meteo</span>
+  <div class="tb-spacer"></div>
+  <div class="tb-clock" id="clock">--:--:--</div>
+</div>
+
+<!-- ── LAYOUT ─────────────────────────────────────────── -->
+<div id="layout">
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+
+    <!-- FUENTE DEM -->
+    <div class="sb-sec">
+      <div class="sb-lbl">📡 Fuente DEM</div>
+      <button class="bm-btn on" id="src-90" onclick="T.demSource('90')">🌐 GLO-90 (~90 m) · Open-Meteo</button>
+      <button class="bm-btn" id="src-30" onclick="T.demSource('30')">🛰️ SRTM 30 m · Worker</button>
+      <div id="worker-cfg" style="display:none;margin-top:6px">
+        <input class="p-inp" type="text" id="worker-url" placeholder="https://sigaed-worker...workers.dev"
+               style="width:100%;text-align:left;font-size:10px;margin-bottom:4px">
+        <div class="p-note" style="color:var(--muted)">URL del SIGAED Worker · SRTM 30 m. Buena cobertura en costa/llanura; en alta montaña/glaciar usar pipeline COP30.</div>
+      </div>
+    </div>
+
+    <!-- HERRAMIENTAS -->
+    <div class="sb-sec">
+      <div class="sb-lbl">🔧 Herramientas de análisis</div>
+
+      <button class="t-btn" id="btn-cota" onclick="T.tool('cota')">
+        <span class="ico">📍</span>
+        <span>Cota puntual
+          <span class="desc">Click en el mapa para obtener la elevación COP30</span>
+        </span>
+      </button>
+
+      <button class="t-btn" id="btn-perfil" onclick="T.tool('perfil')">
+        <span class="ico">📈</span>
+        <span>Perfil altimétrico
+          <span class="desc">Trazá una ruta → perfil, pendiente, desnivel</span>
+        </span>
+      </button>
+
+      <button class="t-btn" id="btn-area" onclick="T.tool('area')">
+        <span class="ico">⬟</span>
+        <span>Análisis de zona
+          <span class="desc">Polígono → estadísticas de elevación del área</span>
+        </span>
+      </button>
+
+      <button class="t-btn" id="btn-umbral" onclick="T.tool('umbral')">
+        <span class="ico">💧</span>
+        <span>Umbral de cota
+          <span class="desc">Identificar zonas bajo una cota definida</span>
+        </span>
+      </button>
+
+      <div id="umbral-wrap">
+        <div class="p-row">
+          <span class="p-lbl">Umbral (m.s.n.m.)</span>
+          <input class="p-inp" type="number" id="umbral-inp" value="450" step="1" min="0">
+        </div>
+        <div class="p-note">🔴 Zona bajo <span id="umbral-show">450</span> m quedará marcada en el mapa</div>
+      </div>
+
+      <button class="sb-btn danger" onclick="T.clearAll()">🗑️ Limpiar mapa</button>
+    </div>
+
+    <!-- GLOF CORRIDOR -->
+    <div class="sb-sec">
+      <div class="sb-lbl">⚠️ Corredor GLOF activo</div>
+      <div class="glof-box">
+        <strong>Laguna Torre → El Chaltén</strong><br>
+        9.618 km · Δh 228.6 m · 2.376% pendiente<br>
+        Expediente <strong>RRD-2026-001</strong>
+      </div>
+      <button class="t-btn" style="border-color:var(--warn);color:var(--warn)" onclick="T.glofProfile()">
+        <span class="ico">📊</span>
+        <span>Perfil GLOF automático
+          <span class="desc" style="color:rgba(210,153,34,.6)">Carga y analiza el corredor completo</span>
+        </span>
+      </button>
+    </div>
+
+    <!-- PRESETS -->
+    <div class="sb-sec">
+      <div class="sb-lbl">📌 Localidades Santa Cruz</div>
+      <div class="preset-grid">
+        <button class="pr-btn" data-lat="-51.622" data-lon="-69.218" data-z="11">🏙️ Río Gallegos</button>
+        <button class="pr-btn" data-lat="-50.337" data-lon="-72.265" data-z="12">🏔️ El Calafate</button>
+        <button class="pr-btn" data-lat="-49.333" data-lon="-72.882" data-z="12">🏔️ El Chaltén</button>
+        <button class="pr-btn" data-lat="-46.441" data-lon="-67.524" data-z="11">🏙️ Caleta Olivia</button>
+        <button class="pr-btn" data-lat="-46.079" data-lon="-69.893" data-z="11">⛽ Pico Truncado</button>
+        <button class="pr-btn" data-lat="-46.538" data-lon="-68.918" data-z="11">🏙️ Las Heras</button>
+        <button class="pr-btn" data-lat="-47.655" data-lon="-65.907" data-z="11">⚓ Pto. Deseado</button>
+        <button class="pr-btn" data-lat="-46.854" data-lon="-70.920" data-z="11">🏔️ P. Moreno</button>
+        <button class="pr-btn" data-lat="-50.489" data-lon="-72.315" data-z="10">🧊 Glaciar P.M.</button>
+        <button class="pr-btn" data-lat="-50.0" data-lon="-69.5" data-z="7">🗺️ Santa Cruz</button>
+      </div>
+    </div>
+
+    <!-- BASEMAP -->
+    <div class="sb-sec">
+      <div class="sb-lbl">🗺️ Mapa base</div>
+      <button class="bm-btn on" data-bm="topo"       onclick="T.bm('topo')">🏔️ OpenTopoMap (curvas de nivel)</button>
+      <button class="bm-btn"    data-bm="esri-topo"  onclick="T.bm('esri-topo')">🗺️ ESRI World Topo</button>
+      <button class="bm-btn"    data-bm="esri-hill"  onclick="T.bm('esri-hill')">🌄 ESRI Hillshade + OSM</button>
+      <button class="bm-btn"    data-bm="sat"        onclick="T.bm('sat')">🛰️ Satélite ESRI</button>
+      <button class="bm-btn"    data-bm="osm"        onclick="T.bm('osm')">🗺️ OpenStreetMap</button>
+    </div>
+
+    <!-- WMS CONTEXTO -->
+    <div class="sb-sec">
+      <div class="sb-lbl">🌐 Capas de contexto</div>
+      <div id="wms-list">
+        <div class="wms-row" data-wid="agua" onclick="T.toggleWMS('agua')">
+          <div class="wms-dot" style="background:#38bdf8"></div>
+          <span class="wms-name">Cursos de agua (IGN)</span>
+          <span class="wms-toggle">●</span>
+        </div>
+        <div class="wms-row" data-wid="espejos" onclick="T.toggleWMS('espejos')">
+          <div class="wms-dot" style="background:#60a5fa"></div>
+          <span class="wms-name">Espejos de agua (IGN)</span>
+          <span class="wms-toggle">●</span>
+        </div>
+        <div class="wms-row" data-wid="sismos" onclick="T.toggleWMS('sismos')">
+          <div class="wms-dot" style="background:#f97316"></div>
+          <span class="wms-name">Peligro sísmico (SEGEMAR)</span>
+          <span class="wms-toggle">●</span>
+        </div>
+        <div class="wms-row" data-wid="volcanes" onclick="T.toggleWMS('volcanes')">
+          <div class="wms-dot" style="background:#ef4444"></div>
+          <span class="wms-name">Peligro volcánico (SEGEMAR)</span>
+          <span class="wms-toggle">●</span>
+        </div>
+        <div class="wms-row" data-wid="fallas" onclick="T.toggleWMS('fallas')">
+          <div class="wms-dot" style="background:#a855f7"></div>
+          <span class="wms-name">Fallas geológicas (SEGEMAR)</span>
+          <span class="wms-toggle">●</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CAPAS KMZ -->
+    <div class="sb-sec">
+      <div class="sb-lbl">📂 Capas operacionales</div>
+      <label class="kmz-drop" id="kmz-drop">
+        <input type="file" id="kmz-inp" accept=".kmz,.kml,.geojson,.json,.gpx" multiple>
+        📁 Arrastrá o clickeá<br>KMZ · KML · GeoJSON · GPX
+      </label>
+      <div id="kmz-list"></div>
+    </div>
+
+    <!-- EXPORTAR -->
+    <div class="sb-sec">
+      <div class="sb-lbl">💾 Exportar</div>
+      <button class="sb-btn accent" onclick="T.exportJSON()">📄 Exportar análisis JSON</button>
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- MAP WRAP -->
+  <div id="map-wrap">
+    <div id="map"></div>
+
+    <!-- Loading -->
+    <div id="map-spin">
+      <div class="spin-ring"></div>
+      <div class="spin-txt" id="spin-txt">Consultando elevación...</div>
+    </div>
+
+    <!-- Results panel -->
+    <div id="res-panel">
+      <div class="rp-hdr">
+        <span class="rp-ico" id="rp-ico">📊</span>
+        <span class="rp-ttl" id="rp-ttl">Resultados</span>
+        <span class="rp-meta" id="rp-meta"></span>
+        <button class="rp-close" onclick="T.toggleRes()">▼</button>
+      </div>
+      <div class="rp-body" id="rp-body"></div>
+    </div>
+
+    <!-- Status bar -->
+    <div id="status">
+      <span class="st-coord" id="st-coord">—.—, —.—</span>
+      <span class="st-mode" id="st-mode">Modo: Navegación libre</span>
+      <span class="st-spacer"></span>
+      <div class="api-dot" id="api-dot"></div>
+      <span class="api-lbl" id="api-lbl">API lista</span>
+    </div>
+  </div><!-- /map-wrap -->
+
+</div><!-- /layout -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   SIGAED TOPO v1.0
+   Herramienta de análisis topográfico para Protección Civil Santa Cruz
+   Dataset: Copernicus DEM via Open-Meteo Elevation API
+   Autor: Ricardo N. Videla Mereles — Dirección Provincial RRD
+   ═══════════════════════════════════════════════════════════════════ */
+
+const T = {
+
+  // ── State ──────────────────────────────────────────────────────
+  map: null,
+  basemap: null,
+  currentTool: null,
+  drawHandler: null,
+  drawLayer: null,
+  resultLayer: null,
+  dotLayer: null,
+  wmsLayers: {},
+  vLayers: new Map(),
+  vlSeq: 0,
+  chart: null,
+  lastResult: null,
+
+  // Open-Meteo Elevation API (Copernicus DEM GLO-90, CORS habilitado)
+  API: 'https://api.open-meteo.com/v1/elevation',
+
+  // Fuente DEM activa: '90' (Open-Meteo GLO-90) | '30' (Worker → OpenTopoData COP30)
+  demSrc: '90',
+
+  demSource(src) {
+    if (src === '30') {
+      const saved = localStorage.getItem('sigaed-topo-worker-url')
+                    || 'https://sigaed-worker.rickyvidela96.workers.dev';
+      document.getElementById('worker-url').value = saved;
+      document.getElementById('worker-cfg').style.display = 'block';
+    } else {
+      document.getElementById('worker-cfg').style.display = 'none';
+    }
+    this.demSrc = src;
+    document.getElementById('src-90').classList.toggle('on', src === '90');
+    document.getElementById('src-30').classList.toggle('on', src === '30');
+    document.getElementById('api-lbl').textContent = src === '30' ? 'SRTM 30m (Worker)' : 'API lista';
+  },
+
+  workerURL() {
+    const u = document.getElementById('worker-url').value.trim().replace(/\/+$/, '');
+    if (u) localStorage.setItem('sigaed-topo-worker-url', u);
+    return u;
+  },
+
+  VL_COLORS: ['#38bdf8','#4ade80','#fb923c','#f87171','#facc15',
+               '#a78bfa','#f472b6','#22d3ee','#fde047'],
+
+  BASEMAPS: {
+    'topo':      {url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+                  opt:{attribution:'© OpenTopoMap (CC-BY-SA)',maxZoom:17,subdomains:'abc'}},
+    'esri-topo': {url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+                  opt:{attribution:'© ESRI',maxZoom:18}},
+    'esri-hill': {url:'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
+                  opt:{attribution:'© ESRI',maxZoom:16}},
+    'sat':       {url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                  opt:{attribution:'© ESRI',maxZoom:18}},
+    'osm':       {url:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  opt:{attribution:'© OpenStreetMap',maxZoom:19,subdomains:'abc'}}
+  },
+
+  WMS_DEFS: {
+    agua:    {url:'https://wms.ign.gob.ar/geoserver/idera/wms',
+              layers:'lineas_de_aguas_continentales_perenne',opacity:.7},
+    espejos: {url:'https://wms.ign.gob.ar/geoserver/idera/wms',
+              layers:'espejo_de_agua',opacity:.6},
+    sismos:  {url:'https://sigam.segemar.gov.ar/geoserver217/ows',
+              layers:'sigam:PeligroSismos',opacity:.55},
+    volcanes:{url:'https://sigam.segemar.gov.ar/geoserver217/ows',
+              layers:'sigam:PeligroVolcanes',opacity:.55},
+    fallas:  {url:'https://sigam.segemar.gov.ar/geoserver217/ows',
+              layers:'sigam:e250K.Fallas',opacity:.7}
+  },
+
+  // ── Init ──────────────────────────────────────────────────────
+  init() {
+    this.map = L.map('map', {center:[-50.0,-69.5], zoom:7, zoomControl:false});
+    L.control.zoom({position:'topright'}).addTo(this.map);
+    L.control.scale({position:'bottomright',imperial:false}).addTo(this.map);
+
+    this.drawLayer  = new L.FeatureGroup().addTo(this.map);
+    this.resultLayer= new L.FeatureGroup().addTo(this.map);
+    this.dotLayer   = new L.FeatureGroup().addTo(this.map);
+
+    this.bm('topo');
+    this.bindEvents();
+    this.setupKMZ();
+    this.setupDraw();
+
+    // Clock
+    setInterval(()=>{
+      document.getElementById('clock').textContent =
+        new Date().toLocaleTimeString('es-AR',{hour12:false});
+    },1000);
+  },
+
+  bindEvents() {
+    // Cursor coords
+    this.map.on('mousemove', e=>{
+      document.getElementById('st-coord').textContent =
+        `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+    });
+
+    // Click: cota tool
+    this.map.on('click', e=>{
+      if (this.currentTool === 'cota') this.queryCota(e.latlng);
+    });
+
+    // Preset buttons
+    document.querySelectorAll('.pr-btn[data-lat]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        this.map.setView([+btn.dataset.lat,+btn.dataset.lon],+btn.dataset.z);
+      });
+    });
+
+    // Umbral input live update
+    const inp = document.getElementById('umbral-inp');
+    inp.addEventListener('input',()=>{
+      document.getElementById('umbral-show').textContent = inp.value;
+    });
+  },
+
+  // ── Basemap ────────────────────────────────────────────────────
+  bm(key) {
+    if (this.basemap) this.map.removeLayer(this.basemap);
+    const d = this.BASEMAPS[key];
+    this.basemap = L.tileLayer(d.url, d.opt).addTo(this.map);
+    document.querySelectorAll('.bm-btn').forEach(b=>{
+      b.classList.toggle('on', b.dataset.bm === key);
+    });
+  },
+
+  // ── WMS context layers ─────────────────────────────────────────
+  toggleWMS(wid) {
+    const row = document.querySelector(`.wms-row[data-wid="${wid}"]`);
+    if (this.wmsLayers[wid]) {
+      this.map.removeLayer(this.wmsLayers[wid]);
+      delete this.wmsLayers[wid];
+      row.classList.remove('on');
+    } else {
+      const d = this.WMS_DEFS[wid];
+      this.wmsLayers[wid] = L.tileLayer.wms(d.url, {
+        layers: d.layers,
+        format: 'image/png',
+        transparent: true,
+        opacity: d.opacity,
+        version: '1.1.1'
+      }).addTo(this.map);
+      row.classList.add('on');
+    }
+  },
+
+  // ── Tool activation ────────────────────────────────────────────
+  tool(name) {
+    // Kill current draw
+    if (this.drawHandler) {
+      try { this.drawHandler.disable(); } catch(e){}
+      this.drawHandler = null;
+    }
+    document.getElementById('map').style.cursor = '';
+    document.getElementById('umbral-wrap').style.display = 'none';
+    document.querySelectorAll('.t-btn').forEach(b=>b.classList.remove('active'));
+
+    // Toggle off
+    if (this.currentTool === name) {
+      this.currentTool = null;
+      document.getElementById('st-mode').textContent = 'Modo: Navegación libre';
+      return;
+    }
+
+    this.currentTool = name;
+    document.getElementById('btn-'+name).classList.add('active');
+
+    const labels = {
+      cota:   '📍 Cota puntual — hacé click en el mapa',
+      perfil: '📈 Perfil — trazá una línea (doble click para terminar)',
+      area:   '⬟ Área — trazá un polígono (doble click para terminar)',
+      umbral: '💧 Umbral — trazá el polígono a analizar'
+    };
+    document.getElementById('st-mode').textContent = labels[name] || '';
+
+    if (name === 'cota') {
+      document.getElementById('map').style.cursor = 'crosshair';
+    } else if (name === 'umbral') {
+      document.getElementById('umbral-wrap').style.display = 'block';
+      this.startDraw('polygon');
+    } else if (name === 'perfil') {
+      this.startDraw('polyline');
+    } else if (name === 'area') {
+      this.startDraw('polygon');
+    }
+  },
+
+  // ── Draw setup ─────────────────────────────────────────────────
+  setupDraw() {
+    this.map.on('draw:created', e=>{
+      this.drawLayer.clearLayers();
+      this.drawLayer.addLayer(e.layer);
+
+      if (this.currentTool === 'perfil') {
+        const ll = e.layer.getLatLngs();
+        const flat = Array.isArray(ll[0]) ? ll[0] : ll;
+        this.runPerfil(flat);
+        setTimeout(()=>{ if(this.currentTool==='perfil') this.startDraw('polyline'); },600);
+      } else if (this.currentTool === 'area') {
+        const ll = e.layer.getLatLngs();
+        const ring = Array.isArray(ll[0]) ? ll[0] : ll;
+        this.runArea(ring);
+        setTimeout(()=>{ if(this.currentTool==='area') this.startDraw('polygon'); },600);
+      } else if (this.currentTool === 'umbral') {
+        const ll = e.layer.getLatLngs();
+        const ring = Array.isArray(ll[0]) ? ll[0] : ll;
+        this.runUmbral(ring);
+        setTimeout(()=>{ if(this.currentTool==='umbral') this.startDraw('polygon'); },600);
+      }
+    });
+  },
+
+  startDraw(type) {
+    if (this.drawHandler) { try{this.drawHandler.disable();}catch(e){} }
+    const polyOpts = {shapeOptions:{color:'#F59E0B',weight:2.5,opacity:.9,dashArray:'7 4'}};
+    const polyGOpts= {shapeOptions:{color:'#58a6ff',weight:2,opacity:.9,fillOpacity:.07}};
+    this.drawHandler = type==='polyline'
+      ? new L.Draw.Polyline(this.map, polyOpts)
+      : new L.Draw.Polygon(this.map, polyGOpts);
+    this.drawHandler.enable();
+  },
+
+  // ── COP30 API ──────────────────────────────────────────────────
+  async queryElevations(pts) {
+    // Ambas fuentes aceptan el mismo formato (latitude=a,b&longitude=x,y)
+    // y devuelven {"elevation":[...]} — el Worker normaliza OpenTopoData.
+    let base = this.API;
+    if (this.demSrc === '30') {
+      const wu = this.workerURL();
+      if (!wu) throw new Error('Configurá la URL del SIGAED Worker para usar COP30');
+      base = wu + '/elevation';
+    }
+    const chunks = [];
+    for (let i=0; i<pts.length; i+=100) chunks.push(pts.slice(i,i+100));
+    const results = [];
+    for (let c=0; c<chunks.length; c++) {
+      // OpenTopoData público: 1 request/segundo — throttle entre chunks en modo 30m
+      if (c>0 && this.demSrc==='30') await new Promise(r=>setTimeout(r,1100));
+      const chunk = chunks[c];
+      const lats = chunk.map(p=>p.lat.toFixed(6)).join(',');
+      const lons = chunk.map(p=>p.lng.toFixed(6)).join(',');
+      const res = await fetch(`${base}?latitude=${lats}&longitude=${lons}`);
+      if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`);
+      const data = await res.json();
+      if (!data.elevation) throw new Error(data.reason || data.error || 'Sin datos de elevación');
+      results.push(...data.elevation.map(e=>(e===null||e<=-9000)?null:e));
+    }
+    return results;
+  },
+
+  // ── COTA PUNTUAL ───────────────────────────────────────────────
+  async queryCota(latlng) {
+    this.loading(true,'Consultando elevación...');
+    this.apiStatus('spin');
+    try {
+      const [elev] = await this.queryElevations([{lat:latlng.lat,lng:latlng.lng}]);
+      this.apiStatus('ok');
+      L.popup({closeButton:true,autoPan:true,maxWidth:220})
+        .setLatLng(latlng)
+        .setContent(`
+          <div class="cota-card">
+            <div class="cc-lbl">Cota COP30</div>
+            <div><span class="cc-val">${elev!==null?Math.round(elev):'N/D'}</span><span class="cc-unit"> m.s.n.m.</span></div>
+            <div class="cc-coord">${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}</div>
+            <div class="cc-note">${this.demSrc==='30'?'SRTM · resolución ~30 m':'GLO-90 · resolución ~90 m'}</div>
+          </div>
+        `)
+        .openOn(this.map);
+    } catch(e) {
+      this.apiStatus('err');
+      this.errPanel('Error consultando COP30: '+e.message);
+    } finally {
+      this.loading(false);
+    }
+  },
+
+  // ── PERFIL ─────────────────────────────────────────────────────
+  sampleLine(lls, n=80) {
+    // Cumulative distances along the polyline
+    const dists = [0];
+    let total = 0;
+    for (let i=1;i<lls.length;i++) {
+      total += this.map.distance(lls[i-1],lls[i]);
+      dists.push(total);
+    }
+    const step = total/(n-1);
+    const pts = [];
+    for (let k=0;k<n;k++) {
+      const d = k*step;
+      if (d >= total) { pts.push({lat:lls[lls.length-1].lat,lng:lls[lls.length-1].lng,dist:total}); continue; }
+      let seg=0;
+      for (let j=0;j<dists.length-1;j++) {
+        if (dists[j]<=d && d<=dists[j+1]) {seg=j;break;}
+      }
+      const t = (dists[seg+1]-dists[seg])>0 ? (d-dists[seg])/(dists[seg+1]-dists[seg]) : 0;
+      pts.push({
+        lat: lls[seg].lat + t*(lls[seg+1].lat-lls[seg].lat),
+        lng: lls[seg].lng + t*(lls[seg+1].lng-lls[seg].lng),
+        dist: d
+      });
+    }
+    return {pts, total};
+  },
+
+  async runPerfil(lls) {
+    if (lls.length<2) return;
+    this.loading(true,'Calculando perfil altimétrico...');
+    this.apiStatus('spin');
+    try {
+      const n = Math.min(80, Math.max(20, lls.length*8));
+      const {pts, total} = this.sampleLine(lls, n);
+      const elevs = await this.queryElevations(pts);
+      this.apiStatus('ok');
+
+      // Filter nulls
+      const valid = pts.map((p,i)=>({...p,e:elevs[i]})).filter(p=>p.e!==null);
+      const el = valid.map(p=>p.e);
+      const di = valid.map(p=>p.dist/1000); // km
+
+      const eMin=Math.min(...el), eMax=Math.max(...el);
+      const eMean=el.reduce((a,b)=>a+b,0)/el.length;
+      const gain=el.slice(1).reduce((a,v,i)=>a+Math.max(0,v-el[i]),0);
+      const loss=el.slice(1).reduce((a,v,i)=>a+Math.max(0,el[i]-v),0);
+      const slopeSegs=valid.slice(1).map((p,i)=>{
+        const dh=Math.abs(p.e-valid[i].e);
+        const dd=Math.max(p.dist-valid[i].dist,1);
+        return dh/dd*100;
+      });
+      const maxSlope=Math.max(...slopeSegs);
+      const meanSlope=slopeSegs.reduce((a,b)=>a+b,0)/slopeSegs.length;
+
+      this.lastResult = {
+        schema:'sigaed-topo/1.0', tipo:'perfil',
+        puntos:valid.length, longitud_km:(total/1000).toFixed(3),
+        eMin:Math.round(eMin), eMax:Math.round(eMax),
+        eMean:Math.round(eMean), desnivel:Math.round(eMax-eMin),
+        ganancia:Math.round(gain), perdida:Math.round(loss),
+        pendiente_media:meanSlope.toFixed(2), pendiente_max:maxSlope.toFixed(2)
+      };
+
+      this.showPerfil(di, el, {
+        km:(total/1000).toFixed(2),
+        eMin:Math.round(eMin), eMax:Math.round(eMax), eMean:Math.round(eMean),
+        desnivel:Math.round(eMax-eMin),
+        gain:Math.round(gain), loss:Math.round(loss),
+        mSlope:meanSlope.toFixed(1), xSlope:maxSlope.toFixed(1)
+      });
+
+    } catch(e) {
+      this.apiStatus('err');
+      this.errPanel('Error perfil: '+e.message);
+    } finally {
+      this.loading(false);
+    }
+  },
+
+  // ── ÁREA ───────────────────────────────────────────────────────
+  samplePolygon(ring, n=64) {
+    const lats=ring.map(p=>p.lat), lngs=ring.map(p=>p.lng);
+    const minLat=Math.min(...lats), maxLat=Math.max(...lats);
+    const minLng=Math.min(...lngs), maxLng=Math.max(...lngs);
+    const side=Math.ceil(Math.sqrt(n));
+    const pts=[];
+    for (let i=0;i<side;i++) for (let j=0;j<side;j++) {
+      const lat = minLat+(i/(side-1||1))*(maxLat-minLat);
+      const lng = minLng+(j/(side-1||1))*(maxLng-minLng);
+      if (this.pip([lat,lng],ring)) pts.push({lat,lng});
+    }
+    return pts;
+  },
+
+  pip([lat,lng], ring) {
+    let inside=false;
+    for (let i=0,j=ring.length-1;i<ring.length;j=i++) {
+      const {lat:xi,lng:yi}=ring[i], {lat:xj,lng:yj}=ring[j];
+      if ((yi>lng)!==(yj>lng) && lat<(xj-xi)*(lng-yi)/(yj-yi)+xi) inside=!inside;
+    }
+    return inside;
+  },
+
+  polyArea(ring) {
+    // Shoelace in projected km
+    const R=6371; let a=0; const n=ring.length;
+    for (let i=0;i<n;i++) {
+      const j=(i+1)%n;
+      const xi=ring[i].lng*Math.PI/180*R*Math.cos(ring[i].lat*Math.PI/180);
+      const yi=ring[i].lat*Math.PI/180*R;
+      const xj=ring[j].lng*Math.PI/180*R*Math.cos(ring[j].lat*Math.PI/180);
+      const yj=ring[j].lat*Math.PI/180*R;
+      a+=xi*yj-xj*yi;
+    }
+    return Math.abs(a/2);
+  },
+
+  async runArea(ring) {
+    if (ring.length<3) return;
+    this.loading(true,'Analizando zona COP30...');
+    this.apiStatus('spin');
+    try {
+      const pts = this.samplePolygon(ring,64);
+      if (pts.length<3) throw new Error('Área demasiado pequeña para muestrear');
+      const elevs = await this.queryElevations(pts);
+      const valid = elevs.filter(e=>e!==null);
+
+      const eMin=Math.min(...valid), eMax=Math.max(...valid);
+      const eMean=valid.reduce((a,b)=>a+b,0)/valid.length;
+      const std=Math.sqrt(valid.reduce((a,b)=>a+(b-eMean)**2,0)/valid.length);
+      const area=this.polyArea(ring);
+
+      this.apiStatus('ok');
+      this.lastResult = {
+        schema:'sigaed-topo/1.0', tipo:'area',
+        puntos:valid.length, area_km2:area.toFixed(2),
+        eMin:Math.round(eMin), eMax:Math.round(eMax),
+        eMean:Math.round(eMean), desnivel:Math.round(eMax-eMin),
+        std:Math.round(std)
+      };
+
+      this.showArea(valid,{
+        area:area.toFixed(1), n:valid.length,
+        eMin:Math.round(eMin), eMax:Math.round(eMax),
+        eMean:Math.round(eMean), std:Math.round(std),
+        desnivel:Math.round(eMax-eMin)
+      });
+
+    } catch(e) {
+      this.apiStatus('err');
+      this.errPanel('Error área: '+e.message);
+    } finally {
+      this.loading(false);
+    }
+  },
+
+  // ── UMBRAL ─────────────────────────────────────────────────────
+  async runUmbral(ring) {
+    if (ring.length<3) return;
+    const thr = +document.getElementById('umbral-inp').value;
+    this.loading(true,`Analizando cotas bajo ${thr} m.s.n.m....`);
+    this.apiStatus('spin');
+    try {
+      const pts = this.samplePolygon(ring,64);
+      if (pts.length<3) throw new Error('Área demasiado pequeña');
+      const elevs = await this.queryElevations(pts);
+      this.apiStatus('ok');
+
+      // Draw colored dots
+      this.dotLayer.clearLayers();
+      pts.forEach((p,i)=>{
+        if (elevs[i]===null) return;
+        const below = elevs[i]<=thr;
+        L.circleMarker([p.lat,p.lng],{
+          radius:5, color:below?'#f85149':'#3fb950',
+          fillColor:below?'#f85149':'#3fb950', fillOpacity:.75, weight:1
+        }).bindTooltip(`${Math.round(elevs[i])} m`,{sticky:true}).addTo(this.dotLayer);
+      });
+
+      const valid = elevs.filter(e=>e!==null);
+      const belowEl = valid.filter(e=>e<=thr);
+      const belowPct = (belowEl.length/valid.length*100).toFixed(1);
+
+      this.lastResult = {
+        schema:'sigaed-topo/1.0', tipo:'umbral',
+        umbral_m:thr, puntos_total:valid.length,
+        puntos_bajo:belowEl.length, pct_bajo:belowPct,
+        eMin_bajo:belowEl.length?Math.round(Math.min(...belowEl)):'—',
+        eMax_bajo:belowEl.length?Math.round(Math.max(...belowEl)):'—'
+      };
+
+      this.showUmbral(valid,{
+        thr, below:belowEl.length, total:valid.length, pct:belowPct,
+        minB:belowEl.length?Math.round(Math.min(...belowEl)):'—',
+        maxB:belowEl.length?Math.round(Math.max(...belowEl)):'—'
+      });
+
+    } catch(e) {
+      this.apiStatus('err');
+      this.errPanel('Error umbral: '+e.message);
+    } finally {
+      this.loading(false);
+    }
+  },
+
+  // ── GLOF PROFILE ──────────────────────────────────────────────
+  async glofProfile() {
+    // Corredor Laguna Torre → El Chaltén (RRD-2026-001)
+    const waypoints = [
+      [-49.2963,-72.9745],  // Laguna Torre
+      [-49.2980,-72.9480],
+      [-49.2990,-72.9200],
+      [-49.3020,-72.8950],
+      [-49.3100,-72.8750],
+      [-49.3200,-72.8720],  // inicio Río Fitz Roy
+      [-49.3320,-72.8810]   // El Chaltén
+    ];
+    this.map.setView([-49.307,-72.920],12);
+
+    const lls = waypoints.map(c=>L.latLng(c[0],c[1]));
+    this.drawLayer.clearLayers();
+    this.resultLayer.clearLayers();
+
+    // Draw corridor line
+    L.polyline(waypoints,{color:'#D97706',weight:3.5,dashArray:'9 4',opacity:.9})
+      .addTo(this.drawLayer);
+
+    // Endpoint markers
+    L.circleMarker(waypoints[0],{radius:8,color:'#38bdf8',fillColor:'#38bdf8',fillOpacity:.85,weight:2})
+      .bindPopup('<b style="color:#38bdf8">Laguna Torre</b><br>Cota conocida: ~632 m.s.n.m.')
+      .addTo(this.resultLayer);
+    L.circleMarker(waypoints[waypoints.length-1],{radius:8,color:'#f85149',fillColor:'#f85149',fillOpacity:.85,weight:2})
+      .bindPopup('<b style="color:#f85149">El Chaltén</b><br>Cota conocida: ~404 m.s.n.m.')
+      .addTo(this.resultLayer);
+
+    // Activate perfil tool silently and run
+    this.currentTool = 'perfil';
+    document.querySelectorAll('.t-btn').forEach(b=>b.classList.remove('active'));
+    document.getElementById('btn-perfil').classList.add('active');
+    document.getElementById('st-mode').textContent = '⚠️ GLOF: analizando corredor Laguna Torre → El Chaltén';
+
+    await this.runPerfil(lls);
+  },
+
+  // ── RESULTS UI ────────────────────────────────────────────────
+  showPerfil(dists, elevs, s) {
+    document.getElementById('rp-ico').textContent  = '📈';
+    document.getElementById('rp-ttl').textContent  = 'Perfil Altimétrico';
+    document.getElementById('rp-meta').textContent = `${s.km} km · COP30`;
+
+    document.getElementById('rp-body').innerHTML = `
+      <div class="rp-stats">
+        <div class="s-row"><span class="s-key">Longitud total</span><span class="s-val acc">${s.km} km</span></div>
+        <div class="s-row"><span class="s-key">Cota mínima</span><span class="s-val">${s.eMin} m</span></div>
+        <div class="s-row"><span class="s-key">Cota máxima</span><span class="s-val">${s.eMax} m</span></div>
+        <div class="s-row"><span class="s-key">Desnivel total</span><span class="s-val warn">${s.desnivel} m</span></div>
+        <div class="s-row"><span class="s-key">Ganancia acum. +</span><span class="s-val ok">+${s.gain} m</span></div>
+        <div class="s-row"><span class="s-key">Pérdida acum. −</span><span class="s-val err">−${s.loss} m</span></div>
+        <div class="s-row"><span class="s-key">Pendiente media</span><span class="s-val">${s.mSlope}%</span></div>
+        <div class="s-row"><span class="s-key">Pendiente máx.</span><span class="s-val ${+s.xSlope>25?'err':+s.xSlope>12?'warn':''}">${s.xSlope}%</span></div>
+      </div>
+      <div class="rp-chart"><canvas id="chart-cv"></canvas></div>
+    `;
+    this.openRes();
+    this.destroyChart();
+    const ctx = document.getElementById('chart-cv').getContext('2d');
+    this.chart = new Chart(ctx,{
+      type:'line',
+      data:{
+        labels: dists.map(d=>d.toFixed(2)+'km'),
+        datasets:[{
+          data:elevs, borderColor:'#F59E0B',
+          backgroundColor:'rgba(245,158,11,0.1)',
+          borderWidth:2, pointRadius:0, fill:true, tension:.35
+        }]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false, animation:{duration:300},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${Math.round(c.raw)} m.s.n.m.`}}},
+        scales:{
+          x:{ticks:{color:'#8b949e',font:{size:10},maxTicksLimit:8},grid:{color:'rgba(255,255,255,0.04)'}},
+          y:{ticks:{color:'#8b949e',font:{size:10},callback:v=>v+' m'},grid:{color:'rgba(255,255,255,0.06)'}}
+        }
+      }
+    });
+  },
+
+  showArea(elevs, s) {
+    document.getElementById('rp-ico').textContent  = '⬟';
+    document.getElementById('rp-ttl').textContent  = 'Análisis de Zona';
+    document.getElementById('rp-meta').textContent = `${s.area} km² · ${s.n} muestras COP30`;
+
+    document.getElementById('rp-body').innerHTML = `
+      <div class="rp-stats">
+        <div class="s-row"><span class="s-key">Área aproximada</span><span class="s-val acc">${s.area} km²</span></div>
+        <div class="s-row"><span class="s-key">Puntos muestreados</span><span class="s-val blue">${s.n}</span></div>
+        <div class="s-row"><span class="s-key">Cota mínima</span><span class="s-val">${s.eMin} m</span></div>
+        <div class="s-row"><span class="s-key">Cota máxima</span><span class="s-val">${s.eMax} m</span></div>
+        <div class="s-row"><span class="s-key">Cota media</span><span class="s-val acc">${s.eMean} m</span></div>
+        <div class="s-row"><span class="s-key">Desnivel interno</span><span class="s-val warn">${s.desnivel} m</span></div>
+        <div class="s-row"><span class="s-key">Desv. estándar</span><span class="s-val">${s.std} m</span></div>
+      </div>
+      <div class="rp-chart"><canvas id="chart-cv"></canvas></div>
+    `;
+    this.openRes();
+    this.destroyChart();
+
+    // Histogram
+    const bins=12, eMin=Math.min(...elevs), eMax=Math.max(...elevs);
+    const bw=(eMax-eMin)/bins||1;
+    const hist=Array(bins).fill(0);
+    elevs.forEach(e=>{ const b=Math.min(Math.floor((e-eMin)/bw),bins-1); hist[b]++; });
+    const labels=Array.from({length:bins},(_,i)=>Math.round(eMin+i*bw)+'m');
+
+    const ctx=document.getElementById('chart-cv').getContext('2d');
+    this.chart=new Chart(ctx,{
+      type:'bar',
+      data:{labels,datasets:[{data:hist,backgroundColor:'rgba(88,166,255,0.45)',
+        borderColor:'#58a6ff',borderWidth:1,borderRadius:3}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:{duration:300},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.raw} puntos`}}},
+        scales:{
+          x:{ticks:{color:'#8b949e',font:{size:9},maxRotation:45},grid:{color:'rgba(255,255,255,0.04)'}},
+          y:{ticks:{color:'#8b949e',font:{size:10}},grid:{color:'rgba(255,255,255,0.06)'}}
+        }}
+    });
+  },
+
+  showUmbral(elevs, s) {
+    document.getElementById('rp-ico').textContent  = '💧';
+    document.getElementById('rp-ttl').textContent  = 'Análisis de Umbral de Cota';
+    document.getElementById('rp-meta').textContent = `Umbral: ${s.thr} m.s.n.m.`;
+
+    const risk=+s.pct>65?'err':+s.pct>30?'warn':'ok';
+    const riskLabel=+s.pct>65?'🔴 Riesgo Elevado':+s.pct>30?'🟡 Riesgo Moderado':'🟢 Riesgo Bajo';
+
+    document.getElementById('rp-body').innerHTML = `
+      <div class="rp-stats">
+        <div class="s-row"><span class="s-key">Umbral analizado</span><span class="s-val acc">${s.thr} m</span></div>
+        <div class="s-row"><span class="s-key">Puntos bajo umbral</span><span class="s-val ${risk}">${s.below} / ${s.total}</span></div>
+        <div class="s-row"><span class="s-key">% área bajo umbral</span><span class="s-val ${risk}">${s.pct}%</span></div>
+        <div class="s-row"><span class="s-key">Evaluación</span><span class="s-val ${risk}">${riskLabel}</span></div>
+        <div class="s-row"><span class="s-key">Cota min. (zona baja)</span><span class="s-val">${s.minB} m</span></div>
+        <div class="s-row"><span class="s-key">Cota max. (zona baja)</span><span class="s-val">${s.maxB} m</span></div>
+        <div style="font-size:10px;color:var(--muted);padding-top:8px;line-height:1.6">
+          🔴 Rojo = bajo umbral &nbsp; 🟢 Verde = sobre umbral<br>Ver puntos en el mapa.
+        </div>
+      </div>
+      <div class="rp-chart"><canvas id="chart-cv"></canvas></div>
+    `;
+    this.openRes();
+    this.destroyChart();
+
+    // Guard: Chart.js stacked lanza TypeError si un dataset es todo ceros
+    if (s.below === 0) {
+      document.getElementById('rp-body').querySelector('.rp-chart').innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;
+                    height:100%;gap:8px;color:var(--muted);padding:16px;text-align:center">
+          <div style="font-size:28px">🟢</div>
+          <div style="font-size:13px;font-weight:600;color:var(--ok)">Ningún punto bajo el umbral</div>
+          <div style="font-size:11px;line-height:1.6">
+            Toda el área está sobre <strong>${s.thr} m.s.n.m.</strong><br>
+            Rango del área: <strong>${Math.round(Math.min(...elevs))}–${Math.round(Math.max(...elevs))} m</strong><br>
+            Probá un umbral mayor a <strong>${Math.round(Math.min(...elevs))} m</strong>
+          </div>
+        </div>`;
+      return;
+    }
+    if (s.below === s.total) {
+      document.getElementById('rp-body').querySelector('.rp-chart').innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;
+                    height:100%;gap:8px;color:var(--muted);padding:16px;text-align:center">
+          <div style="font-size:28px">🔴</div>
+          <div style="font-size:13px;font-weight:600;color:var(--err)">Toda el área bajo el umbral</div>
+          <div style="font-size:11px;line-height:1.6">
+            El 100% está bajo <strong>${s.thr} m.s.n.m.</strong><br>
+            Rango del área: <strong>${Math.round(Math.min(...elevs))}–${Math.round(Math.max(...elevs))} m</strong><br>
+            Probá un umbral menor a <strong>${Math.round(Math.max(...elevs))} m</strong>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // Stacked histogram — solo cuando hay puntos en ambos lados
+    const bins=10, eMin=Math.min(...elevs), eMax=Math.max(...elevs);
+    const bw=(eMax-eMin)/bins||1;
+    const hB=Array(bins).fill(0), hA=Array(bins).fill(0);
+    elevs.forEach(e=>{
+      const b=Math.min(Math.floor((e-eMin)/bw),bins-1);
+      e<=s.thr ? hB[b]++ : hA[b]++;
+    });
+    const labels=Array.from({length:bins},(_,i)=>Math.round(eMin+i*bw)+'m');
+    const ctx=document.getElementById('chart-cv').getContext('2d');
+    this.chart=new Chart(ctx,{
+      type:'bar',
+      data:{labels,datasets:[
+        {label:'Bajo umbral',data:hB,backgroundColor:'rgba(248,81,73,.45)',borderColor:'#f85149',borderWidth:1,borderRadius:2},
+        {label:'Sobre umbral',data:hA,backgroundColor:'rgba(63,185,80,.35)',borderColor:'#3fb950',borderWidth:1,borderRadius:2}
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,animation:{duration:300},
+        plugins:{legend:{labels:{color:'#8b949e',font:{size:10}}}},
+        scales:{
+          x:{stacked:true,ticks:{color:'#8b949e',font:{size:9},maxRotation:45},grid:{color:'rgba(255,255,255,0.04)'}},
+          y:{stacked:true,ticks:{color:'#8b949e',font:{size:10}},grid:{color:'rgba(255,255,255,0.06)'}}
+        }}
+    });
+  },
+
+  openRes()   { document.getElementById('res-panel').classList.add('open') },
+  toggleRes() { document.getElementById('res-panel').classList.toggle('open') },
+  destroyChart() { if(this.chart){this.chart.destroy();this.chart=null;} },
+
+  errPanel(msg) {
+    document.getElementById('rp-ico').textContent  = '⚠️';
+    document.getElementById('rp-ttl').textContent  = 'Error';
+    document.getElementById('rp-meta').textContent = '';
+    document.getElementById('rp-body').innerHTML   =
+      `<div style="color:var(--err);font-size:13px;padding:4px">${msg}</div>`;
+    this.openRes();
+  },
+
+  // ── KMZ / KML / GeoJSON / GPX ─────────────────────────────────
+  setupKMZ() {
+    const drop  = document.getElementById('kmz-drop');
+    const input = document.getElementById('kmz-inp');
+    drop.addEventListener('dragover',  e=>{e.preventDefault();drop.classList.add('drag')});
+    drop.addEventListener('dragleave', ()=>drop.classList.remove('drag'));
+    drop.addEventListener('drop', e=>{
+      e.preventDefault(); drop.classList.remove('drag');
+      [...e.dataTransfer.files].forEach(f=>this.loadVF(f));
+    });
+    input.addEventListener('change',()=>{
+      [...input.files].forEach(f=>this.loadVF(f));
+      input.value='';
+    });
+  },
+
+  async loadVF(file) {
+    const id=++this.vlSeq;
+    const color=this.VL_COLORS[(id-1)%this.VL_COLORS.length];
+    try {
+      let gj;
+      const nm=file.name.toLowerCase();
+      if (nm.endsWith('.kmz')) {
+        const zip=await JSZip.loadAsync(await file.arrayBuffer());
+        const kf=Object.keys(zip.files).find(f=>f.endsWith('.kml'));
+        const txt=await zip.files[kf].async('text');
+        gj=toGeoJSON.kml(new DOMParser().parseFromString(txt,'text/xml'));
+      } else if (nm.endsWith('.kml')) {
+        gj=toGeoJSON.kml(new DOMParser().parseFromString(await file.text(),'text/xml'));
+      } else if (nm.endsWith('.gpx')) {
+        gj=toGeoJSON.gpx(new DOMParser().parseFromString(await file.text(),'text/xml'));
+      } else {
+        gj=JSON.parse(await file.text());
+      }
+      const layer=L.geoJSON(gj,{
+        style:()=>({color,weight:2,opacity:.85,fillOpacity:.08}),
+        pointToLayer:(_,ll)=>L.circleMarker(ll,{radius:5,color,fillColor:color,fillOpacity:.7})
+      }).addTo(this.map);
+      this.vLayers.set(id,{layer,name:file.name,color,vis:true});
+      this.map.fitBounds(layer.getBounds(),{padding:[20,20]});
+      this.renderKMZ();
+    } catch(e) { console.error('KMZ error:',e); }
+  },
+
+  renderKMZ() {
+    const list=document.getElementById('kmz-list');
+    list.innerHTML='';
+    this.vLayers.forEach((v,id)=>{
+      const d=document.createElement('div');
+      d.className='kmz-item';
+      d.innerHTML=`
+        <div class="kmz-dot" style="background:${v.color}"></div>
+        <span class="kmz-name" title="${v.name}">${v.name.replace(/\.(kmz|kml|geojson|json|gpx)$/i,'')}</span>
+        <span class="kmz-eye" onclick="T.toggleKMZ(${id})">${v.vis?'👁':'🙈'}</span>
+        <span class="kmz-del" onclick="T.removeKMZ(${id})">✕</span>
+      `;
+      list.appendChild(d);
+    });
+  },
+
+  toggleKMZ(id) {
+    const v=this.vLayers.get(id); if(!v) return;
+    v.vis ? this.map.removeLayer(v.layer) : this.map.addLayer(v.layer);
+    v.vis=!v.vis; this.renderKMZ();
+  },
+
+  removeKMZ(id) {
+    const v=this.vLayers.get(id); if(!v) return;
+    this.map.removeLayer(v.layer); this.vLayers.delete(id); this.renderKMZ();
+  },
+
+  // ── Clear / Utils ─────────────────────────────────────────────
+  clearAll() {
+    this.drawLayer.clearLayers();
+    this.resultLayer.clearLayers();
+    this.dotLayer.clearLayers();
+    this.map.closePopup();
+    this.destroyChart();
+    document.getElementById('res-panel').classList.remove('open');
+    this.lastResult=null;
+  },
+
+  loading(show,txt='Consultando elevación...') {
+    const el=document.getElementById('map-spin');
+    el.classList.toggle('show',show);
+    if(txt) document.getElementById('spin-txt').textContent=txt;
+  },
+
+  apiStatus(s) {
+    const dot=document.getElementById('api-dot');
+    const lbl=document.getElementById('api-lbl');
+    dot.className='api-dot'+(s==='spin'?' spin':s==='err'?' err':'');
+    lbl.textContent=s==='spin'?'Consultando...':s==='err'?'Error API':'API lista';
+  },
+
+  // ── Export JSON ───────────────────────────────────────────────
+  exportJSON() {
+    if (!this.lastResult) { alert('No hay análisis para exportar aún'); return; }
+    const out = {
+      ...this.lastResult,
+      timestamp: new Date().toISOString(),
+      operador: 'Ricardo Nicolás Videla Mereles',
+      cargo: 'Operador RRD',
+      dependencia: 'Dirección Provincial de Reducción de Riesgo de Desastres',
+      provincia: 'Santa Cruz, Argentina',
+      dataset: this.demSrc==='30'
+        ? 'SRTM 30 m (~30 m) via OpenTopoData / SIGAED Worker'
+        : 'Copernicus DEM GLO-90 (~90 m) via Open-Meteo Elevation API'
+    };
+    const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=`sigaed-topo-${out.tipo}-${out.timestamp.slice(0,10)}.json`;
+    a.click(); URL.revokeObjectURL(url);
+  }
+
+};
+
+document.addEventListener('DOMContentLoaded', ()=>T.init());
+</script>
+</body>
+</html>
